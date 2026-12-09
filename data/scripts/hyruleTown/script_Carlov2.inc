@@ -56,7 +56,7 @@ script_0801472E_2:
 .else
 	CheckRoomFlag 0x0004
 	JumpIf script_08014672
-	Call sub_0808861C
+	Call FigurineDevice_IsPlayerPullingLever
 	JumpIfNot script_0801463A
 	CheckLocalFlag 0x005e
 	JumpIf script_080146A0
@@ -66,12 +66,12 @@ script_0801472E_2:
 	Jump script_080147CE
 script_08014672:
 .ifdef DEMO_JP
-	Call sub_08088658
+	Call FigurineDevice_IsPlayerLeaving
 .else
 .ifdef JP
 	CheckPlayerInRegion 0x0078, 0x0078, 0x0810
 .else
-	Call sub_08088658
+	Call FigurineDevice_IsPlayerLeaving
 .endif
 .endif
 	JumpIfNot script_0801463A
