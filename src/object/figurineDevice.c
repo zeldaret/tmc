@@ -28,19 +28,19 @@
 typedef struct {
     /*0x00*/ Entity base;
     /*0x68*/ u8 unk_68[0x10];
-    /*0x78*/ u16 unk_78;
-    /*0x7a*/ u8 unk_7a;
-    /*0x7b*/ u8 unk_7b;
+    /*0x78*/ u16 tilePosition;
+    /*0x7a*/ u8 state;
+    /*0x7b*/ u8 figurineGroup;
 #ifdef EU
-    /*0x7c*/ u8 unk_80;
-    /*0x7d*/ u8 unk_7c;
-    /*0x7e*/ u8 unk_7d;
+    /*0x7c*/ u8 available_figurines;
+    /*0x7d*/ u8 game_progress;
+    /*0x7e*/ u8 won_figurine;
     /*0x7f*/ u8 unk_7e[2];
 #else
-    /*0x7c*/ u8 unk_7c;
-    /*0x7d*/ u8 unk_7d;
+    /*0x7c*/ u8 game_progress;
+    /*0x7d*/ u8 won_figurine;
     /*0x7e*/ u8 unk_7e[2];
-    /*0x80*/ u8 unk_80;
+    /*0x80*/ u8 available_figurines;
 #endif
     /*0x81*/ u8 shells;
 #ifdef EU
@@ -55,27 +55,27 @@ typedef struct {
 extern void ModShells(s32);
 extern u8 gUnk_020227F0;
 
-void sub_0808804C(FigurineDeviceEntity*);
-void sub_08087F58(FigurineDeviceEntity*);
+void FigurineDevice_UpdateGameProgress(FigurineDeviceEntity*);
+void FigurineDevice_ReplaceTiles(FigurineDeviceEntity*);
 void FigurineDevice_Draw(FigurineDeviceEntity*);
-void sub_0808826C(FigurineDeviceEntity*);
-void sub_080882A8(FigurineDeviceEntity*);
-void sub_080880D8(FigurineDeviceEntity*);
+void FigurineDevice_CalcBaseChance(FigurineDeviceEntity*);
+void FigurineDevice_DisplayShellsAndChance(FigurineDeviceEntity*);
+void FigurineDevice_CountAvailableFigurinesInGroup(FigurineDeviceEntity*);
 void FigurineDevice_ChangeShellAmount(FigurineDeviceEntity*, s32);
 void FigurineDevice_PlayErrorSound(FigurineDeviceEntity*);
-bool32 sub_08088160(FigurineDeviceEntity*, s32);
-void FigurineDevice_GetChanceBasedOffFigurineCount(FigurineDeviceEntity*);
+bool32 FigurineDevice_IsFigurineAvailable(FigurineDeviceEntity*, s32);
+void FigurineDevice_SetMinimumChance(FigurineDeviceEntity*);
 void FigurineDevice_Init(FigurineDeviceEntity*);
-void FigurineDevice_Action1(FigurineDeviceEntity*);
-void FigurineDevice_Action2(FigurineDeviceEntity*);
-void FigurineDevice_Action3(FigurineDeviceEntity*);
-void FigurineDevice_Action4(FigurineDeviceEntity*);
+void FigurineDevice_Type0_Action(FigurineDeviceEntity*);
+void FigurineDevice_Type1_Action(FigurineDeviceEntity*);
+void FigurineDevice_Type2_Action(FigurineDeviceEntity*);
+void FigurineDevice_Type3_Action(FigurineDeviceEntity*);
 
 void FigurineDevice(FigurineDeviceEntity* this) {
 
     static void (*const FigurineDevice_Actions[])(FigurineDeviceEntity*) = {
-        FigurineDevice_Init,    FigurineDevice_Action1, FigurineDevice_Action2,
-        FigurineDevice_Action3, FigurineDevice_Action4,
+        FigurineDevice_Init,         FigurineDevice_Type0_Action, FigurineDevice_Type1_Action,
+        FigurineDevice_Type2_Action, FigurineDevice_Type3_Action,
     };
 
     FigurineDevice_Actions[super->action](this);
@@ -88,15 +88,15 @@ void FigurineDevice_Init(FigurineDeviceEntity* this) {
     switch (super->type) {
         case 0:
             if (CheckLocalFlag(SHOP07_TANA)) {
-                this->unk_7a = 1;
+                this->state = 1;
                 AddInteractableCheckableObject(super);
             } else {
-                this->unk_7a = 0;
+                this->state = 0;
             }
             super->spriteRendering.b3 = 3;
             super->spritePriority.b0 = 7;
-            this->unk_78 = COORD_TO_TILE(super);
-            sub_08087F58(this);
+            this->tilePosition = COORD_TO_TILE(super);
+            FigurineDevice_ReplaceTiles(this);
             break;
         case 1:
             entity = CreateObject(FIGURINE_DEVICE, 3, 0);
@@ -104,15 +104,14 @@ void FigurineDevice_Init(FigurineDeviceEntity* this) {
                 entity->parent = super;
                 super->child = entity;
             }
-            this->unk_7a = 0;
+            this->state = 0;
             super->spriteRendering.b3 = 3;
             super->spritePriority.b0 = 7;
-            this->unk_78 = COORD_TO_TILE(super);
-            sub_08087F58(this);
+            this->tilePosition = COORD_TO_TILE(super);
+            FigurineDevice_ReplaceTiles(this);
             break;
-
         case 2:
-            this->unk_7a = 0;
+            this->state = 0;
             SetEntityPriority(super, 7);
             InitializeAnimation(super, 1);
             break;
@@ -120,19 +119,19 @@ void FigurineDevice_Init(FigurineDeviceEntity* this) {
             super->timer = 30;
             super->subtimer = 0;
             this->shells = 1;
-            this->unk_7a = 0;
-            this->unk_7b = 0;
-            this->unk_80 = 0;
-            sub_0808804C(this);
+            this->state = 0;
+            this->figurineGroup = 0;
+            this->available_figurines = 0;
+            FigurineDevice_UpdateGameProgress(this);
             SetEntityPriority(super, 6);
             break;
     }
 }
 
-void FigurineDevice_Action1(FigurineDeviceEntity* this) {
-    switch (this->unk_7a) {
+void FigurineDevice_Type0_Action(FigurineDeviceEntity* this) {
+    switch (this->state) {
         case 0:
-            this->unk_7a = 1;
+            this->state = 1;
             AddInteractableCheckableObject(super);
             break;
         case 1:
@@ -140,7 +139,7 @@ void FigurineDevice_Action1(FigurineDeviceEntity* this) {
                 super->interactType = INTERACTION_NONE;
                 ResetPlayerAnimationAndAction();
                 if (CheckLocalFlag(SHOP07_TANA)) {
-                    this->unk_7a = 2;
+                    this->state = 2;
                     SetRoomFlag(2);
                     MenuFadeIn(7, 0xff);
                 } else {
@@ -151,37 +150,37 @@ void FigurineDevice_Action1(FigurineDeviceEntity* this) {
         case 2:
         default:
             if (CheckRoomFlag(2) == 0) {
-                this->unk_7a = 1;
+                this->state = 1;
                 AddInteractableCheckableObject(super);
             }
             break;
     }
 }
 
-void FigurineDevice_Action2(FigurineDeviceEntity* this) {
+void FigurineDevice_Type1_Action(FigurineDeviceEntity* this) {
     Entity* entity;
     const u8* ptr;
 
-    switch (this->unk_7a) {
+    switch (this->state) {
         case 0:
             if (CheckRoomFlag(0)) {
                 if (CheckLocalFlag(SHOP07_TANA)) {
-                    this->unk_7a = 1;
+                    this->state = 1;
                 } else {
-                    this->unk_7a = 2;
+                    this->state = 2;
                 }
             }
             break;
         case 2:
             SetLocalFlag(SHOP07_TANA);
         case 1:
-            this->unk_7a = 0;
+            this->state = 0;
             FigurineDevice_Draw((FigurineDeviceEntity*)super->child);
             ClearRoomFlag(0);
             entity = CreateObject(FIGURINE_DEVICE, 2, 0);
             if (entity != NULL) {
                 entity->parent = super;
-                entity->subtimer = this->unk_7d;
+                entity->subtimer = this->won_figurine;
                 ptr = (u8*)gUnk_080FC3E4; // FIXME use struct
                 entity->type2 = ptr[(entity->subtimer << 3) + 7];
                 PositionRelative(super, entity, 0x80000, 0x70000);
@@ -191,8 +190,8 @@ void FigurineDevice_Action2(FigurineDeviceEntity* this) {
     }
 }
 
-void FigurineDevice_Action3(FigurineDeviceEntity* this) {
-    static const u8 gUnk_08120AA8[] = {
+void FigurineDevice_Type2_Action(FigurineDeviceEntity* this) {
+    static const u8 sPalettes[] = {
         0,
         1,
         2,
@@ -200,12 +199,12 @@ void FigurineDevice_Action3(FigurineDeviceEntity* this) {
     };
 
     GetNextFrame(super);
-    switch (this->unk_7a) {
+    switch (this->state) {
         case 0:
             if ((super->frame & ANIM_DONE) != 0) {
-                this->unk_7a = 1;
+                this->state = 1;
                 super->timer = 40;
-                ChangeObjPalette(super, gUnk_08120AA8[super->type2]);
+                ChangeObjPalette(super, sPalettes[super->type2]);
                 InitializeAnimation(super, 2);
                 SoundReq(SFX_110);
             }
@@ -213,7 +212,7 @@ void FigurineDevice_Action3(FigurineDeviceEntity* this) {
 
         case 1:
             if (((super->frame & ANIM_DONE) != 0) && (--super->timer == 0)) {
-                this->unk_7a = 2;
+                this->state = 2;
                 SetRoomFlag(2);
                 MenuFadeIn(7, super->subtimer);
             }
@@ -233,23 +232,23 @@ void FigurineDevice_Action3(FigurineDeviceEntity* this) {
     }
 }
 
-void FigurineDevice_Action4(FigurineDeviceEntity* this) {
-    u8 old_81;
+void FigurineDevice_Type3_Action(FigurineDeviceEntity* this) {
+    u8 old_shells;
     s32 tmp;
 
-    switch (this->unk_7a) {
+    switch (this->state) {
         case 0:
-            if (this->unk_7b == 4) {
+            if (this->figurineGroup == 4) {
                 if (!CheckRoomFlag(1)) {
                     return;
                 }
-                this->unk_7a = 1;
+                this->state = 1;
                 this->shells = 1;
                 ClearRoomFlag(1);
-                sub_0808826C(this);
-                sub_080882A8(this);
+                FigurineDevice_CalcBaseChance(this);
+                FigurineDevice_DisplayShellsAndChance(this);
             } else {
-                sub_080880D8(this);
+                FigurineDevice_CountAvailableFigurinesInGroup(this);
             }
             break;
         case 1:
@@ -258,12 +257,12 @@ void FigurineDevice_Action4(FigurineDeviceEntity* this) {
             }
             if ((gInput.newKeys & A_BUTTON) != 0) {
                 SoundReq(SFX_TEXTBOX_SELECT);
-                this->unk_7a = 2;
+                this->state = 2;
                 super->timer = 60;
                 sub_08050384();
                 return;
             }
-            old_81 = this->shells;
+            old_shells = this->shells;
 #ifndef EU
             if ((gInput.heldKeys & R_BUTTON) != 0) {
                 tmp = 10;
@@ -282,8 +281,8 @@ void FigurineDevice_Action4(FigurineDeviceEntity* this) {
                     FigurineDevice_ChangeShellAmount(this, -tmp);
                     break;
             }
-            if (old_81 != this->shells) {
-                sub_080882A8(this);
+            if (old_shells != this->shells) {
+                FigurineDevice_DisplayShellsAndChance(this);
             }
 #else
             switch (gInput.menuScrollKeys) {
@@ -294,14 +293,14 @@ void FigurineDevice_Action4(FigurineDeviceEntity* this) {
                     FigurineDevice_ChangeShellAmount(this, -1);
                     break;
             }
-            if (old_81 != this->shells) {
-                sub_080882A8(this);
+            if (old_shells != this->shells) {
+                FigurineDevice_DisplayShellsAndChance(this);
             }
 #endif
             break;
         case 2:
-            this->unk_7a = 0;
-            this->unk_7b = 4;
+            this->state = 0;
+            this->figurineGroup = 4;
             SetRoomFlag(3);
             MessageFromTarget(TEXT_INDEX(TEXT_CARLOV, 0x1a));
 #ifndef EU
@@ -313,13 +312,13 @@ void FigurineDevice_Action4(FigurineDeviceEntity* this) {
     }
 }
 
-void sub_08087F58(FigurineDeviceEntity* this) {
+void FigurineDevice_ReplaceTiles(FigurineDeviceEntity* this) {
     switch (super->type) {
         case 0:
         case 1:
-            SetTile(SPECIAL_TILE_34, this->unk_78 - 1, LAYER_BOTTOM);
-            SetTile(SPECIAL_TILE_34, this->unk_78, LAYER_BOTTOM);
-            SetTile(SPECIAL_TILE_34, this->unk_78 + 1, LAYER_BOTTOM);
+            SetTile(SPECIAL_TILE_34, this->tilePosition - 1, LAYER_BOTTOM);
+            SetTile(SPECIAL_TILE_34, this->tilePosition, LAYER_BOTTOM);
+            SetTile(SPECIAL_TILE_34, this->tilePosition + 1, LAYER_BOTTOM);
             break;
     }
 }
@@ -448,7 +447,7 @@ void FigurineDevice_PlayErrorSound(FigurineDeviceEntity* this) {
     }
 }
 
-void sub_0808804C(FigurineDeviceEntity* this) {
+void FigurineDevice_UpdateGameProgress(FigurineDeviceEntity* this) {
     u8 result = 0;
     if (gSave.saw_staffroll) {
         result = 9;
@@ -467,45 +466,45 @@ void sub_0808804C(FigurineDeviceEntity* this) {
     } else if (CheckGlobalFlag(LV2_CLEAR)) {
         result = 1;
     }
-    this->unk_7c = result;
+    this->game_progress = result;
 }
 
-void sub_080880D8(FigurineDeviceEntity* this) {
-    static const u8 gUnk_08120AAC[] = {
+void FigurineDevice_CountAvailableFigurinesInGroup(FigurineDeviceEntity* this) {
+    static const u8 sNumberOfFigurinesPerGroup[] = {
         1, 37, 68, 100, 137, 0, 0, 0,
     };
 
-    const u8* ptr = &gUnk_08120AAC[this->unk_7b];
-    u32 it = ptr[0];
-    while (it < ptr[1]) {
-        if (sub_08088160(this, it)) {
-            this->unk_80++;
+    const u8* figurineGroup = &sNumberOfFigurinesPerGroup[this->figurineGroup];
+    u32 it = figurineGroup[0];
+    while (it < figurineGroup[1]) {
+        if (FigurineDevice_IsFigurineAvailable(this, it)) {
+            this->available_figurines++;
         }
         it++;
     }
-    if (++this->unk_7b == 4) {
-        if (gSave.available_figurines != this->unk_80) {
+    if (++this->figurineGroup == 4) {
+        if (gSave.available_figurines != this->available_figurines) {
             if (gSave.available_figurines != 0) {
                 SetRoomFlag(6);
             }
-            gSave.available_figurines = this->unk_80;
+            gSave.available_figurines = this->available_figurines;
         }
-        if (CheckLocalFlag(SHOP07_COMPLETE) && (this->unk_80 != gSave.stats.figurineCount)) {
+        if (CheckLocalFlag(SHOP07_COMPLETE) && (this->available_figurines != gSave.stats.figurineCount)) {
             ClearLocalFlag(SHOP07_COMPLETE);
         }
     }
 }
 
-bool32 sub_08088160(FigurineDeviceEntity* this, s32 param_2) {
+bool32 FigurineDevice_IsFigurineAvailable(FigurineDeviceEntity* this, s32 figurine) {
     bool32 result;
     const struct_080FC3E4* ptr;
 #if !defined(JP) && !defined(EU)
     u8 kinstoneId;
 #endif
 
-    ptr = &gUnk_080FC3E4[param_2];
+    ptr = &gUnk_080FC3E4[figurine];
     result = FALSE;
-    if (this->unk_7c >= ptr->unk_6) {
+    if (this->game_progress >= ptr->unk_6) {
         result = TRUE;
     } else {
         switch (ptr->unk_6) {
@@ -529,7 +528,7 @@ bool32 sub_08088160(FigurineDeviceEntity* this, s32 param_2) {
                             result = TRUE;
                         break;
                     case 1:
-                        if (this->unk_7c >= 5 && CheckKinstoneFused(KINSTONE_28))
+                        if (this->game_progress >= 5 && CheckKinstoneFused(KINSTONE_28))
                             result = TRUE;
                         break;
 #else
@@ -544,7 +543,7 @@ bool32 sub_08088160(FigurineDeviceEntity* this, s32 param_2) {
                             result = TRUE;
                         break;
                     case 1:
-                        if (this->unk_7c >= 5) {
+                        if (this->game_progress >= 5) {
                             kinstoneId = KINSTONE_28;
                             goto backward_tail_merge;
                         }
@@ -567,7 +566,7 @@ bool32 sub_08088160(FigurineDeviceEntity* this, s32 param_2) {
                         break;
 #if !defined(JP) && !defined(EU)
                     case 5:
-                        if (this->unk_7c >= 2 && CheckGlobalFlag(MACHI_MACHIHOKORI))
+                        if (this->game_progress >= 2 && CheckGlobalFlag(MACHI_MACHIHOKORI))
                             result = TRUE;
                         break;
 #endif
@@ -577,18 +576,18 @@ bool32 sub_08088160(FigurineDeviceEntity* this, s32 param_2) {
     return result;
 }
 
-void sub_0808826C(FigurineDeviceEntity* this) {
-    s32 tmp = 100;
-    tmp *= this->unk_80 - gSave.stats.figurineCount;
-    tmp /= this->unk_80;
-    if (tmp == 0 && !CheckLocalFlag(SHOP07_COMPLETE)) {
-        tmp = 1;
+void FigurineDevice_CalcBaseChance(FigurineDeviceEntity* this) {
+    s32 chance = 100;
+    chance *= this->available_figurines - gSave.stats.figurineCount;
+    chance /= this->available_figurines;
+    if (chance == 0 && !CheckLocalFlag(SHOP07_COMPLETE)) {
+        chance = 1;
     }
-    this->chance = tmp;
+    this->chance = chance;
     this->prevChance = this->chance;
 }
 
-void sub_080882A8(FigurineDeviceEntity* this) {
+void FigurineDevice_DisplayShellsAndChance(FigurineDeviceEntity* this) {
 #ifdef EU
     static const u8 gUnk_08120AB4[] = {
         206, 79, 3, 2, 0, 208, 0, 6, 0, 13, 0, 2, 0, 0, 0, 0, 128, 240, 104, 56, 2, 0, 1, 0,
@@ -632,7 +631,7 @@ void FigurineDevice_Draw(FigurineDeviceEntity* this) {
     rand = Random();
     figurineIndex = (rand & 0x7f) + 1;
     prevFigurineIndex = figurineIndex;
-    FigurineDevice_GetChanceBasedOffFigurineCount(this);
+    FigurineDevice_SetMinimumChance(this);
     if (isLucky < this->chance) {
         isLucky = FALSE;
         do {
@@ -641,7 +640,8 @@ void FigurineDevice_Draw(FigurineDeviceEntity* this) {
             if (figurineIndex > 136) {
                 figurineIndex = 1;
             }
-            if (sub_08088160(this, figurineIndex) && ReadBit(gSave.figurines, figurineIndex) == 0) {
+            if (FigurineDevice_IsFigurineAvailable(this, figurineIndex) &&
+                ReadBit(gSave.figurines, figurineIndex) == 0) {
                 isLucky = TRUE;
             } else {
                 figurineIndex++;
@@ -655,7 +655,8 @@ void FigurineDevice_Draw(FigurineDeviceEntity* this) {
             if (figurineIndex > 136) {
                 figurineIndex = 1;
             }
-            if (sub_08088160(this, figurineIndex) && ReadBit(gSave.figurines, figurineIndex) != 0) {
+            if (FigurineDevice_IsFigurineAvailable(this, figurineIndex) &&
+                ReadBit(gSave.figurines, figurineIndex) != 0) {
                 isLucky = FALSE;
             } else {
                 figurineIndex++;
@@ -664,18 +665,18 @@ void FigurineDevice_Draw(FigurineDeviceEntity* this) {
     }
     if (isLucky) {
         gSave.stats.figurineCount++;
-        if (gSave.stats.figurineCount != this->unk_80) {
+        if (gSave.stats.figurineCount != this->available_figurines) {
             SetRoomFlag(7);
         } else {
             SetLocalFlag(SHOP07_COMPLETE);
             SetRoomFlag(8);
         }
     }
-    this->unk_7d = figurineIndex;
-    ((FigurineDeviceEntity*)super->parent)->unk_7d = figurineIndex;
+    this->won_figurine = figurineIndex;
+    ((FigurineDeviceEntity*)super->parent)->won_figurine = figurineIndex;
 }
 
-void FigurineDevice_GetChanceBasedOffFigurineCount(FigurineDeviceEntity* this) {
+void FigurineDevice_SetMinimumChance(FigurineDeviceEntity* this) {
     if (gSave.stats.figurineCount < 50) {
         if (this->chance < 15) {
             this->chance = 15;
@@ -802,7 +803,7 @@ void FigurineDevice_LostOrFinishedMessage(void) {
 }
 
 #ifndef EU
-void sub_0808861C(FigurineDeviceEntity* this, ScriptExecutionContext* context) {
+void FigurineDevice_IsPlayerPullingLever(FigurineDeviceEntity* this, ScriptExecutionContext* context) {
     // If I understand this correctly then it checks if the player is at the lever
     context->condition = CheckPlayerInRegion(168, 84, 12, 8);
 #ifdef JP
@@ -816,7 +817,7 @@ void sub_0808861C(FigurineDeviceEntity* this, ScriptExecutionContext* context) {
 }
 
 #if !defined(JP)
-void sub_08088658(FigurineDeviceEntity* this, ScriptExecutionContext* context) {
+void FigurineDevice_IsPlayerLeaving(FigurineDeviceEntity* this, ScriptExecutionContext* context) {
     context->condition = CheckPlayerInRegion(120, 120, 16, 8); // And this is if the player is at the door
     if (gPlayerEntity.base.z.HALF.HI != 0) {
         context->condition = 0;
