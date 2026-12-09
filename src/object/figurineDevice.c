@@ -14,7 +14,6 @@
 #include "common.h"
 #include "sound.h"
 #include "flags.h"
-#include "room.h"
 #include "physics.h"
 #include "player.h"
 #include "screen.h"
